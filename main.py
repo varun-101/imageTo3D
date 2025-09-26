@@ -13,6 +13,9 @@ from utils import (
     generate_3d_mesh_shap_e
 )
 
+ALLOWED_INPUT_EXTENSIONS = {".png", ".jpg", ".jpeg"}
+ALLOWED_OUTPUT_EXTENSIONS = {".obj"}
+
 def parse_args():
     parser = argparse.ArgumentParser(description='Convert image to 3D model')
     parser.add_argument('--input', type=str, required=True, help='Path to input image')
@@ -25,7 +28,21 @@ def parse_args():
 def main():
     # Parse command line arguments
     args = parse_args()
-    
+
+    # Input validation for input file
+    if not os.path.isfile(args.input):
+        print(f"Error: Input file not found at {args.input}")
+        return
+        
+    if not Path(args.input).suffix.lower() in ALLOWED_INPUT_EXTENSIONS:
+        print(f"Error: Invalid input file type. Allowed types are: {', '.join(ALLOWED_INPUT_EXTENSIONS)}")
+        return
+
+    # Input validation for output file
+    if not Path(args.output).suffix.lower() in ALLOWED_OUTPUT_EXTENSIONS:
+        print(f"Error: Invalid output file type. Allowed types are: {', '.join(ALLOWED_OUTPUT_EXTENSIONS)}")
+        return
+
     # Create output directory if it doesn't exist
     output_dir = os.path.dirname(args.output)
     if output_dir:
@@ -68,4 +85,4 @@ def main():
     print("Done!")
 
 if __name__ == "__main__":
-    main() 
+    main()
