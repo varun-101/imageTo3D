@@ -12,6 +12,10 @@ from shap_e.diffusion.gaussian_diffusion import diffusion_from_config
 from shap_e.models.download import load_model, load_config
 from shap_e.util.notebooks import decode_latent_mesh
 from shap_e.rendering.torch_mesh import TriMesh
+import config
+import os
+import uuid
+
 def load_shap_e_models():
     """
     Load the Shap-E models required for 3D generation.
@@ -23,13 +27,13 @@ def load_shap_e_models():
     print(f"Using device: {device}")
     
     # Load the transmitter model for converting latents to 3D
-    xm = load_model('transmitter', device=device)
+    xm = load_model(config.SHAP_E_TRANSMITTER_MODEL, device=device)
     
     # Load the image model
-    model = load_model('image300M', device=device)
+    model = load_model(config.SHAP_E_IMAGE_MODEL, device=device)
     
     # Load the diffusion model
-    diffusion = diffusion_from_config(load_config('diffusion'))
+    diffusion = diffusion_from_config(load_config(config.SHAP_E_DIFFUSION_CONFIG))
     
     return device, xm, model, diffusion
 
@@ -49,14 +53,7 @@ def load_image(image_path: str) -> np.ndarray:
         raise ValueError(f"Could not load image from {image_path}")
     return img
 
-import os
-import uuid
-import numpy as np
-import cv2
-from PIL import Image
-from rembg import remove
-
-def remove_background(image: np.ndarray, output_dir: str = "output") -> np.ndarray:
+def remove_background(image: np.ndarray, output_dir: str = config.OUTPUT_DIR) -> np.ndarray:
     """
     Remove background from the input image and save the result in the output folder.
     
@@ -86,7 +83,7 @@ def remove_background(image: np.ndarray, output_dir: str = "output") -> np.ndarr
     return np.array(output)
 
 
-def preprocess_image(image: np.ndarray, target_size: tuple = (256, 256)) -> Image.Image:
+def preprocess_image(image: np.ndarray, target_size: tuple = config.TARGET_IMAGE_SIZE) -> Image.Image:
     """
     Preprocess image for Shap-E model.
     
@@ -105,7 +102,7 @@ def preprocess_image(image: np.ndarray, target_size: tuple = (256, 256)) -> Imag
     image = image.resize(target_size, Image.Resampling.LANCZOS)
     return image
 
-def generate_3d_mesh_shap_e(image: Image.Image, device: torch.device, xm, model, diffusion, guidance_scale: float = 3.0):
+def generate_3d_mesh_shap_e(image: Image.Image, device: torch.device, xm, model, diffusion, guidance_scale: float = config.DEFAULT_GUIDANCE_SCALE):
     """
     Generate a 3D mesh using Shap-E from the preprocessed image.
     
@@ -120,23 +117,21 @@ def generate_3d_mesh_shap_e(image: Image.Image, device: torch.device, xm, model,
     Returns:
         trimesh.Trimesh: Generated 3D mesh
     """
-    batch_size = 1  # We only generate one mesh at a time
-    
     # Sample latents using the official method
     latents = sample_latents(
-        batch_size=batch_size,
+        batch_size=config.BATCH_SIZE,
         model=model,
         diffusion=diffusion,
         guidance_scale=guidance_scale,
-        model_kwargs=dict(images=[image] * batch_size),
+        model_kwargs=dict(images=[image] * config.BATCH_SIZE),
         progress=True,
         clip_denoised=True,
         use_fp16=True,
         use_karras=True,
-        karras_steps=64,
-        sigma_min=1e-3,
-        sigma_max=160,
-        s_churn=0,
+        karras_steps=config.KARRAS_STEPS,
+        sigma_min=config.SIGMA_MIN,
+        sigma_max=config.SIGMA_MAX,
+        s_churn=config.S_CHURN,
     )
     
     # Convert the first latent to a mesh
@@ -145,16 +140,6 @@ def generate_3d_mesh_shap_e(image: Image.Image, device: torch.device, xm, model,
     # Get the vertices and faces
     vertices = mesh.verts.cpu().numpy()
     faces = mesh.faces.cpu().numpy()
-    
-    # Create a trimesh object
-    # tri_mesh = trimesh.Trimesh(vertices=vertices, faces=faces)
-    
-    # # Calculate vertex normals and use them for colors
-    # vertex_normals = tri_mesh.vertex_normals
-    # vertex_colors = (vertex_normals + 1) / 2  # Convert from [-1,1] to [0,1] range
-    
-    # Update the mesh with vertex colors
-    # tri_mesh.visual.vertex_colors = (vertex_colors * 255).astype(np.uint8)
     
     return trimesh.Trimesh(vertices=vertices, faces=faces)
 
@@ -192,7 +177,7 @@ def visualize_3d_model(mesh_path: str, save_path: str = None):
     scene.add(camera, pose=camera_pose)
     
     # Render the scene
-    r = pyrender.OffscreenRenderer(viewport_width=640, viewport_height=480)
+    r = pyrender.OffscreenRenderer(viewport_width=config.VIEWPORT_WIDTH, viewport_height=config.VIEWPORT_HEIGHT)
     color, _ = r.render(scene)
     
     # Display or save the visualization
@@ -223,4 +208,4 @@ def save_mesh(mesh: trimesh.Trimesh, output_path: str):
     elif ext == '.stl':
         mesh.export(output_path, file_type='stl')
     else:
-        raise ValueError(f"Unsupported file format: {ext}. Use .obj or .stl") 
+        raise ValueError(f"Unsupported file format: {ext}. Use .obj or .stl")

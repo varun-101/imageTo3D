@@ -12,20 +12,21 @@ from utils import (
     generate_3d_mesh_shap_e,
     save_mesh
 )
+import config
 
 app = FastAPI()
 
 # CORS for frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Change to your frontend domain in production
+    allow_origins=config.CORS_ALLOW_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-os.makedirs("input", exist_ok=True)
-os.makedirs("output", exist_ok=True)
+os.makedirs(config.INPUT_DIR, exist_ok=True)
+os.makedirs(config.OUTPUT_DIR, exist_ok=True)
 
 # Load models once at startup
 device, xm, model, diffusion = load_shap_e_models()
@@ -34,9 +35,9 @@ device, xm, model, diffusion = load_shap_e_models()
 async def upload_image(file: UploadFile = File(...)):
     # Generate a unique ID for this session
     session_id = str(uuid.uuid4())
-    input_path = f"input/{session_id}.png"
-    nobg_path = f"output/{session_id}_nobg.png"
-    obj_path = f"output/{session_id}.obj"
+    input_path = os.path.join(config.INPUT_DIR, f"{session_id}.png")
+    nobg_path = os.path.join(config.OUTPUT_DIR, f"{session_id}_nobg.png")
+    obj_path = os.path.join(config.OUTPUT_DIR, f"{session_id}.obj")
 
     # Save uploaded image
     with open(input_path, "wb") as f:
@@ -67,14 +68,14 @@ async def upload_image(file: UploadFile = File(...)):
 
 @app.get("/image/{filename}")
 def get_image(filename: str):
-    path = f"output/{filename}"
+    path = os.path.join(config.OUTPUT_DIR, filename)
     if not os.path.exists(path):
         return JSONResponse({"error": "File not found"}, status_code=404)
     return FileResponse(path)
 
 @app.get("/model/{filename}")
 def get_model(filename: str):
-    path = f"output/{filename}"
+    path = os.path.join(config.OUTPUT_DIR, filename)
     if not os.path.exists(path):
         return JSONResponse({"error": "File not found"}, status_code=404)
     return FileResponse(path)
